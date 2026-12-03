@@ -1,0 +1,32 @@
+{
+    "buffer_size": 360,
+    "free_slots_required": 25,
+    "drop_window_backward": 300,
+    "drop_window_forward": 300,
+    "group_chunks": 30,
+    "max_retries": 3,
+    "normal_playback_speed_factor": 1.25,
+    "live_speed_factor": 1.15,
+    "live_delay": 1.0,
+    "auto_refresh_interval": 10,
+    "default_rate_limit": 0,
+    "fps": 25.0,
+    "thread_type": "AUTO",
+    "thread_count": 0,
+    "skip_frame": false,
+    "use_gpu_decoder": "off",
+    "default_avcc": "014d001fffe1002e674d401f9652816824dff80200016a50101014000003000400000300cb8180009600000301e848fc6383b428532c01000568e9093520",
+    "audio_enabled": true,
+    "audio_buffer_sec": 30.0,
+    "volume": 0.8,
+    "audio_delay_ms": 0,
+    "audio_device": "default",
+    "active_tracks": [
+        2,
+        3
+    ],
+    "show_settings_button": false,
+    "homedir": "",
+    "log_directory": "",
+    "http_port": 18080
+}
