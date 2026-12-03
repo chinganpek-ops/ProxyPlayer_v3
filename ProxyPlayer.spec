@@ -107,6 +107,7 @@ hiddenimports = [
     "seek_monitor",             # install_seek_monitoring в main.py
     "player_telemetry",         # телеметрия
     "utils.utils",
+    "utils.session",            # имена каналов по сеансу Windows
     "utils",
     "ui.controls",
 
