@@ -189,7 +189,11 @@ def resolve_media_path(input_path: str, homedir: str = "") -> Path:
     # 2. Проверяем, является ли input_path числовым ID
     is_numeric_id = bool(re.match(r'^\d+$', input_path))
     if is_numeric_id and homedir:
-        from utils import resolve_id_to_mp4
+        # Функция лежит в utils/utils.py; utils/__init__.py пустой, поэтому
+        # "from utils import resolve_id_to_mp4" падал с ImportError.
+        # Раньше эта ветка не вызывалась: Dalet шёл в менеджер по HTTP.
+        # Теперь служба запускает "ProxyPlayer.exe <id>" — и путь живой.
+        from utils.utils import resolve_id_to_mp4
         found = resolve_id_to_mp4(input_path, homedir)
         if found:
             return found

@@ -7,9 +7,10 @@
      Если на консоли никто не вошёл — запрос отбрасывается.
   2. Есть менеджер в этом сеансе (канал ProxyPlayerManager_s<sid>) —
      пишем в канал "ID:<id>", ровно как это делает main.py.
-  3. Менеджера нет — запускаем "ProxyPlayer.exe <id>" в этом сеансе от
-     имени вошедшего пользователя. Дальше main.py сам найдёт файл и
-     поднимет менеджер с окном плеера.
+  3. Менеджера нет — запускаем пустой "ProxyPlayer.exe" (менеджер в трее)
+     в этом сеансе от имени вошедшего пользователя, ждём его канал и
+     отправляем "ID:<id>". Файл ищет менеджер (_resolve_id_to_mp4) —
+     тот же код, что работал в продакшене при вызове по HTTP.
 
 Если запуск уже идёт (менеджер ещё не открыл канал), повторные запросы
 не запускают второй экземпляр, а ждут появления канала и отправляются в него.
@@ -98,22 +99,22 @@ def send_to_pipe(pipe_path: str, message: str) -> bool:
     return False
 
 
-def player_command_line(file_id: str):
-    """(application, command_line, cwd) для запуска плеера."""
+def player_command_line():
+    """(application, command_line, cwd) для запуска пустого менеджера."""
     root = app_dir()
     exe = root / PLAYER_EXE_NAME
     if exe.exists():
-        return str(exe), f'"{exe}" {file_id}', str(root)
+        return str(exe), f'"{exe}"', str(root)
     # Запуск из исходников (отладка): python main.py <id>.
     main_py = root / "main.py"
     python = Path(sys.executable)
     pythonw = python.with_name("pythonw.exe")
     if pythonw.exists():
         python = pythonw
-    return str(python), f'"{python}" "{main_py}" {file_id}', str(root)
+    return str(python), f'"{python}" "{main_py}"', str(root)
 
 
-def launch_in_session(session_id: int, file_id: str):
+def launch_in_session(session_id: int):
     """Запускает плеер в сеансе пользователя от его имени. Возвращает handle процесса или None."""
     try:
         token = win32ts.WTSQueryUserToken(session_id)
@@ -125,7 +126,7 @@ def launch_in_session(session_id: int, file_id: str):
         env = win32profile.CreateEnvironmentBlock(token, False)
     except pywintypes.error as e:
         logger.warning(f"CreateEnvironmentBlock не удался, запуск без окружения пользователя: {e}")
-    app, cmd, cwd = player_command_line(file_id)
+    app, cmd, cwd = player_command_line()
     si = win32process.STARTUPINFO()
     si.lpDesktop = "winsta0\\default"
     flags = win32con.NORMAL_PRIORITY_CLASS
@@ -190,9 +191,16 @@ class Dispatcher:
                                  f"(запущенный процесс завершился или прошло {LAUNCH_WAIT_SEC:.0f} с)")
                 return
 
-            h_proc = launch_in_session(sid, file_id)
-            if h_proc is not None:
-                self._launches[sid] = (h_proc, time.monotonic())
+            h_proc = launch_in_session(sid)
+            if h_proc is None:
+                return
+            launched = time.monotonic()
+            self._launches[sid] = (h_proc, launched)
+            if self._wait_and_send(pipe, message, h_proc, launched):
+                logger.info(f"ID {file_id} -> менеджер сеанса {sid} (после запуска)")
+            else:
+                logger.error(f"ID {file_id}: запущенный менеджер сеанса {sid} не открыл канал "
+                             f"(процесс завершился или прошло {LAUNCH_WAIT_SEC:.0f} с)")
 
     @staticmethod
     def _wait_and_send(pipe: str, message: str, h_proc, launched: float) -> bool:
