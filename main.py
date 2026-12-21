@@ -133,8 +133,11 @@ def send_to_existing_manager(file_path: str) -> bool:
     """
     try:
         from PyQt5.QtNetwork import QLocalSocket
+        from utils.session import manager_pipe_name
         socket = QLocalSocket()
-        socket.connectToServer("ProxyPlayerManager")
+        # Канал менеджера привязан к сеансу Windows: менеджер другого
+        # пользователя (не вышедшего из учётной записи) здесь не найдётся.
+        socket.connectToServer(manager_pipe_name())
         if socket.waitForConnected(500):
             if re.match(r'^\d+$', file_path):
                 msg = f"ID:{file_path}"
@@ -154,8 +157,11 @@ def is_manager_running() -> bool:
     """Проверяет, запущен ли уже ManagerWindow."""
     try:
         from PyQt5.QtNetwork import QLocalSocket
+        from utils.session import manager_pipe_name
         socket = QLocalSocket()
-        socket.connectToServer("ProxyPlayerManager")
+        # Канал менеджера привязан к сеансу Windows: менеджер другого
+        # пользователя (не вышедшего из учётной записи) здесь не найдётся.
+        socket.connectToServer(manager_pipe_name())
         if socket.waitForConnected(200):
             socket.disconnectFromServer()
             socket.close()
@@ -183,7 +189,11 @@ def resolve_media_path(input_path: str, homedir: str = "") -> Path:
     # 2. Проверяем, является ли input_path числовым ID
     is_numeric_id = bool(re.match(r'^\d+$', input_path))
     if is_numeric_id and homedir:
-        from utils import resolve_id_to_mp4
+        # Функция лежит в utils/utils.py; utils/__init__.py пустой, поэтому
+        # "from utils import resolve_id_to_mp4" падал с ImportError.
+        # Раньше эта ветка не вызывалась: Dalet шёл в менеджер по HTTP.
+        # Теперь служба запускает "ProxyPlayer.exe <id>" — и путь живой.
+        from utils.utils import resolve_id_to_mp4
         found = resolve_id_to_mp4(input_path, homedir)
         if found:
             return found

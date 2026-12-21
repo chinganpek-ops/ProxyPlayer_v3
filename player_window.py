@@ -110,6 +110,9 @@ READY_POLL_MS = 150
 # заглушкой, поэтому ожидание не выглядит зависанием.
 INIT_TIMEOUT_SEC = 120
 
+from utils.session import manager_pipe_name, is_service_installed, SERVICE_NAME
+
+
 HTTP_LOADING_BODY = (
     "<html><body style='font-family:sans-serif;padding:2em;'>"
     "<b>Видео загружается. Вкладку можно закрыть.</b>"
@@ -666,7 +669,7 @@ class PlayerWidget(QWidget):
             QTimer.singleShot(200, lambda: self._send_hwnd_attempt(attempt + 1))
             return
         socket = QLocalSocket(self)
-        socket.connectToServer("ProxyPlayerManager")
+        socket.connectToServer(manager_pipe_name())
         if socket.waitForConnected(1000):
             socket.write(str(hwnd).encode())
             socket.flush()
@@ -798,12 +801,25 @@ class ManagerWindow(QMainWindow):
         self.stop_all_btn.setStyleSheet("QPushButton { background-color: #3a3a3a; color: #ffffff; border: 1px solid #555555; font-size: 11px; padding: 4px 2px; } QPushButton:hover { background-color: #4a4a4a; }")
         self.stop_all_btn.clicked.connect(self._stop_all); toolbar.addWidget(self.stop_all_btn)
 
-        self.server = QLocalServer(self); self.server.newConnection.connect(self._on_new_connection); self.server.listen("ProxyPlayerManager")
+        # Канал менеджера привязан к сеансу Windows (см. utils/session.py).
+        self.server = QLocalServer(self); self.server.newConnection.connect(self._on_new_connection)
+        pipe_name = manager_pipe_name()
+        if self.server.listen(pipe_name):
+            logger.info(f"Канал менеджера: {pipe_name}")
+        else:
+            logger.error(f"Не удалось открыть канал менеджера {pipe_name}: {self.server.errorString()}")
         self.http_port = self.config.get('http_port', 18080)
-        self.http_server = QTcpServer(self); self.http_server.newConnection.connect(self._on_http_new_connection)
-        if self.http_server.listen(port=self.http_port):
-            logger.info(f"HTTP-сервер Video Helper запущен на порту {self.http_port}")
-        else: logger.error(f"Не удалось запустить HTTP-сервер на порту {self.http_port}")
+        self.http_server = None
+        if is_service_installed():
+            # Порт 18080 принадлежит службе ProxyPlayerService: она принимает
+            # запросы Dalet и пересылает ID в канал менеджера активного сеанса.
+            logger.info(f"Установлена служба {SERVICE_NAME} — HTTP-сервер менеджера не запускается")
+        else:
+            # Без службы — прежнее поведение: менеджер сам слушает порт.
+            self.http_server = QTcpServer(self); self.http_server.newConnection.connect(self._on_http_new_connection)
+            if self.http_server.listen(port=self.http_port):
+                logger.info(f"HTTP-сервер Video Helper запущен на порту {self.http_port}")
+            else: logger.error(f"Не удалось запустить HTTP-сервер на порту {self.http_port}")
 
         if mp4_path and mp4_path.exists() and mp4_path.suffix.lower() == '.mp4':
             try:

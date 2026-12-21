@@ -81,7 +81,11 @@ def _get_cache_dir() -> Path:
 
 
 def _get_mirror_dir() -> Path:
-    mirror_dir = _get_cache_dir() / MIRROR_SUBDIR
+    # Зеркала раздельные для каждого сеанса Windows: если пользователь А не
+    # вышел, а Б открыл тот же файл, их IndexService не пишут в один файл
+    # и не удаляют зеркало друг у друга при закрытии (cleanup_cache).
+    from utils.session import current_session_id
+    mirror_dir = _get_cache_dir() / MIRROR_SUBDIR / f"s{current_session_id()}"
     mirror_dir.mkdir(parents=True, exist_ok=True)
     return mirror_dir
 
@@ -120,7 +124,10 @@ def mirror_ipc_name(idx_path: Path) -> str:
     знать PID процесса IndexService — оба процесса вычисляют одно и то же
     имя из пути к .idx.
     """
-    return f"ProxyPlayerIndexService_{_path_digest(idx_path)}"
+    # Суффикс сеанса: каналы в Windows общие для всего компьютера, а
+    # IndexService и зеркало у каждого сеанса свои (см. _get_mirror_dir).
+    from utils.session import session_scoped
+    return session_scoped(f"ProxyPlayerIndexService_{_path_digest(idx_path)}")
 
 
 def _mirror_path(idx_path: Path) -> Path:
